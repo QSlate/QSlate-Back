@@ -125,7 +125,8 @@ read-side data available independently of admission dependencies.
 
 Compose exposes only the gateway on `127.0.0.1:8080` and development Mailpit on
 `127.0.0.1:8025`. Business databases have no host ports and use service-owned
-storage networks. The Lab API and worker share only Lab's own database. Go
+storage networks; see [service databases](databases.md) for their tables and
+cross-service references. The Lab API and worker share only Lab's own database. Go
 application containers are non-root, read-only and capability-free. Auth has
 outbound connectivity for OAuth2/SMTP. Private networks are not a replacement
 for production workload authentication.
