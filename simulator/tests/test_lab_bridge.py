@@ -40,6 +40,11 @@ class TestLabBridge(unittest.TestCase):
         self.assertIn("bar processed", first["logs"])
         self.assertLessEqual(len(first["logs"].encode()), 128)
         self.assertTrue(any(e["type"] == "progress" and e["progress"] > 0 for e in events))
+        # Each progress event carries the live equity point taken at that bar.
+        live = [e["equity"] for e in events if e["type"] == "progress"]
+        self.assertTrue(live)
+        self.assertEqual(live[-1], {"time": first["equity_curve"][-1]["timestamp"],
+                                    "equity": first["equity_curve"][-1]["equity"]})
         json.dumps(first, allow_nan=False)
 
     def test_failure_is_not_reported_as_completed(self):

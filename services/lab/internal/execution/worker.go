@@ -129,7 +129,7 @@ func (w *Worker) execute(parent context.Context, c domain.Claim) {
 			}
 		}
 	}()
-	result, e := w.Runner.Run(ctx, c, func(v int) error { return w.Repo.Progress(ctx, c, v) })
+	result, e := w.Runner.Run(ctx, c, func(v int, equity json.RawMessage) error { return w.Repo.Progress(ctx, c, v, equity) })
 	close(done)
 	<-stopped
 	// Kill the container before releasing the claim, including when the docker CLI was killed.

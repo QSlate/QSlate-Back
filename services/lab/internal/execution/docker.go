@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os/exec"
 	"qslate/services/lab/internal/domain"
 	"qslate/services/lab/internal/service"
@@ -102,7 +103,10 @@ func clean(s string, max int) string {
 	}
 	return s
 }
-func (d *Docker) Run(ctx context.Context, c domain.Claim, progress func(int) error) (domain.Result, error) {
+
+// progress receives the percentage and, when the simulator sent one, a sanitized
+// live equity point {"time","equity"} (nil otherwise).
+func (d *Docker) Run(ctx context.Context, c domain.Claim, progress func(int, json.RawMessage) error) (domain.Result, error) {
 	var result domain.Result
 	if !domain.ValidID(c.ID) || !domain.ValidID(c.Token) || d.imageID == "" {
 		return result, domain.ErrInvalid
@@ -152,6 +156,7 @@ func (d *Docker) Run(ctx context.Context, c domain.Claim, progress func(int) err
 		var event struct {
 			Type     string        `json:"type"`
 			Progress int           `json:"progress"`
+			Equity   *livePoint    `json:"equity"`
 			Result   domain.Result `json:"result"`
 		}
 		if e = json.Unmarshal(line, &event); e != nil {
@@ -162,8 +167,10 @@ func (d *Docker) Run(ctx context.Context, c domain.Claim, progress func(int) err
 		case "progress":
 			if found || event.Progress < 0 || event.Progress > 99 {
 				protocolErr = errors.New("invalid simulator progress")
+			} else if point, ok := event.Equity.sanitize(); !ok {
+				protocolErr = errors.New("invalid simulator equity point")
 			} else {
-				protocolErr = progress(event.Progress)
+				protocolErr = progress(event.Progress, point)
 			}
 		case "result":
 			if found || len(line) > d.Config.MaxArtifactBytes || (event.Result.Status != "completed" && event.Result.Status != "failed") {
@@ -204,4 +211,23 @@ func (d *Docker) Run(ctx context.Context, c domain.Claim, progress func(int) err
 		return domain.Result{}, errors.New("missing simulator summary")
 	}
 	return result, nil
+}
+
+// livePoint is the equity snapshot the simulator attaches to progress events.
+type livePoint struct {
+	Time   string   `json:"time"`
+	Equity *float64 `json:"equity"`
+}
+
+// sanitize re-encodes the point with only the known fields, in the same shape as
+// the equity-curve endpoint (decimal-string equity). A missing point is valid.
+func (p *livePoint) sanitize() (json.RawMessage, bool) {
+	if p == nil {
+		return nil, true
+	}
+	if p.Equity == nil || len(p.Time) > 64 || math.IsNaN(*p.Equity) || math.IsInf(*p.Equity, 0) {
+		return nil, false
+	}
+	raw, e := json.Marshal(map[string]string{"time": p.Time, "equity": strconv.FormatFloat(*p.Equity, 'f', -1, 64)})
+	return raw, e == nil
 }

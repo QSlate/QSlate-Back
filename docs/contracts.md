@@ -341,6 +341,9 @@ and resource authorization. Persisted frames are `{event_id,type,data,created_at
 with `status`, `progress`, `logs` or `telemetry`. Reconnect with the last integer
 event ID to resume. JWT/session checks repeat every second. Progress is live;
 the engine buffers captured logs and strategy telemetry until completion.
+`progress` data may include the live equity point at that bar:
+`{"progress":42,"equity":{"time":"...","equity":"10012.5"}}`, in the same shape as
+the equity-curve endpoint.
 
 Lab uses WebSocket protocol ping/pong control frames. Unexpected application
 messages/auth failures close 1008; unavailable persisted state closes 1013;

@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"qslate/services/lab/internal/domain"
-	"strconv"
 	"time"
 )
 
@@ -259,7 +258,10 @@ func (p *Postgres) Active(ctx context.Context, c domain.Claim) (bool, error) {
 	e := p.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM lab_runs WHERE id=$1 AND claim_token=$2 AND status='running' AND lease_until>now())`, c.ID, c.Token).Scan(&active)
 	return active, e
 }
-func (p *Postgres) Progress(ctx context.Context, c domain.Claim, percent int) error {
+
+// Progress records a new percentage, with the latest live equity point when present.
+// Only increases are stored, so a run produces at most ~100 progress events.
+func (p *Postgres) Progress(ctx context.Context, c domain.Claim, percent int, equity json.RawMessage) error {
 	tx, e := p.db.BeginTx(ctx, nil)
 	if e != nil {
 		return e
@@ -273,7 +275,7 @@ func (p *Postgres) Progress(ctx context.Context, c domain.Claim, percent int) er
 	if n == 0 {
 		return nil
 	}
-	if _, e = tx.ExecContext(ctx, `INSERT INTO lab_events(run_id,type,data) VALUES($1,'progress',$2)`, c.ID, `{"progress":`+strconv.Itoa(percent)+`}`); e != nil {
+	if _, e = tx.ExecContext(ctx, `INSERT INTO lab_events(run_id,type,data) VALUES($1,'progress',$2)`, c.ID, progressData(percent, equity)); e != nil {
 		return e
 	}
 	return tx.Commit()
@@ -364,4 +366,13 @@ func (p *Postgres) Recover(ctx context.Context, c domain.Claim) error {
 		}
 	}
 	return tx.Commit()
+}
+
+func progressData(percent int, equity json.RawMessage) string {
+	data := map[string]any{"progress": percent}
+	if len(equity) > 0 {
+		data["equity"] = equity
+	}
+	raw, _ := json.Marshal(data)
+	return string(raw)
 }

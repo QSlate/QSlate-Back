@@ -32,3 +32,20 @@ func TestLogsAreBoundedValidUTF8AndRedacted(t *testing.T) {
 		t.Fatal(s)
 	}
 }
+
+func TestLiveEquityPointIsOptionalAndSanitized(t *testing.T) {
+	if raw, ok := (*livePoint)(nil).sanitize(); !ok || raw != nil {
+		t.Fatal("progress without an equity point must stay valid")
+	}
+	v := 10012.5
+	raw, ok := (&livePoint{Time: "2024-01-01T00:00:00+00:00", Equity: &v}).sanitize()
+	if !ok || string(raw) != `{"equity":"10012.5","time":"2024-01-01T00:00:00+00:00"}` {
+		t.Fatal(string(raw), ok)
+	}
+	if _, ok = (&livePoint{Time: "t"}).sanitize(); ok {
+		t.Fatal("missing equity accepted")
+	}
+	if _, ok = (&livePoint{Time: strings.Repeat("x", 65), Equity: &v}).sanitize(); ok {
+		t.Fatal("oversized time accepted")
+	}
+}
