@@ -95,6 +95,40 @@ when a worker returns. No out-of-process daemon-level deadline reaper is bundled
 Configuration changes can strand older execution-hash queue entries; restore their
 configuration to drain them or cancel them explicitly.
 
+## Execution backends
+
+`execution.backend` selects how the worker starts the simulator; the protocol
+(JSON envelope on stdin, NDJSON on stdout) and the limits are the same.
+
+| Backend | How | Isolation enforced by |
+|---|---|---|
+| `docker` (default) | `docker create` + `docker start --attach` through the worker's Docker socket | the container flags above |
+| `kubernetes` | one pod per claim in `execution.namespace`, `kubectl wait` until it starts, then `kubectl attach --stdin` | the pod spec (RuntimeClass, non-root, read-only, no capabilities, no service-account token, CPU/memory limits, in-memory `/work`, `activeDeadlineSeconds`) and the namespace: deny-all NetworkPolicy, ResourceQuota, Pod Security `restricted` (QSlate-Infra) |
+
+Kubernetes configuration, on top of the usual fields:
+
+```json
+"execution": {
+  "backend": "kubernetes",
+  "namespace": "qslate-staging-runs",
+  "runtime_class": "gvisor",
+  "image": "ghcr.io/qslate/simulator@sha256:<digest>",
+  "mode": "isolated", "runtime": "runsc", ...
+}
+```
+
+In isolated mode the image must be pinned by digest and `runtime_class` must name
+the RuntimeClass whose handler is `runsc`. The worker runs `kubectl` with its
+ServiceAccount, which only needs `create`, `get`, `list`, `watch` and `delete` on
+`pods` and `create` on `pods/attach` in that namespace (the preflight uses
+`kubectl auth can-i`, allowed to every account); it needs no Docker socket. Differences from Docker: Kubernetes has no
+per-pod process limit (`pids` is only enforced node-wide by the kubelet) and no
+`nofile`/`core` ulimits; `KUBERNETES_SERVICE_HOST` is visible in the pod, without
+a token and without network.
+
+The API and the worker must load the same configuration: the execution hash of
+queued runs includes it.
+
 ## Configure and start
 
 `LAB_CONFIG_FILE` selects strict JSON (default `config/lab.json`). Limits, runtime,
@@ -154,7 +188,16 @@ make -C services/lab test build
 TEST_DATABASE_URL=postgres://... make -C services/lab test-integration
 make simulator-test test-engine
 make test vet test-standalone
+# Kubernetes backend, against the cluster of the current kubeconfig:
+SIMULATOR_K8S_IMAGE=ghcr.io/qslate/simulator@sha256:... SIMULATOR_K8S_NAMESPACE=<ns> \
+  SIMULATOR_K8S_RUNTIME_CLASS=gvisor make test-kubernetes
 ```
+
+`test-kubernetes` runs the real simulator image through the Kubernetes runner,
+checks from inside the strategy that no service-account token is mounted and that
+neither the cluster API nor the internet is reachable (and, with a RuntimeClass,
+that it runs under gVisor), and that an infinite loop is stopped at the deadline
+with its pod deleted. The namespace must already exist with a deny-all policy.
 
 The explicit `test-engine` target uses runc **only for fixed repository-owned
 fixtures**, without going through production config. It verifies real Go-to-Python
