@@ -80,7 +80,10 @@ func podName(c domain.Claim) string {
 func (k *Kubernetes) pod(c domain.Claim) map[string]any {
 	e := k.Config.Execution
 	memory := strconv.Itoa(e.MemoryMB) + "Mi"
-	resources := map[string]any{"cpu": strconv.Itoa(e.CPUs), "memory": memory, "ephemeral-storage": "64Mi"}
+	// CPU is capped like "docker --cpus" but only lightly reserved, so a run can be
+	// scheduled on a small node; memory is reserved in full (request = limit).
+	limits := map[string]any{"cpu": strconv.Itoa(e.CPUs), "memory": memory, "ephemeral-storage": "64Mi"}
+	requests := map[string]any{"cpu": "100m", "memory": memory, "ephemeral-storage": "64Mi"}
 	spec := map[string]any{
 		"restartPolicy":                 "Never",
 		"activeDeadlineSeconds":         e.TimeoutSeconds + 30,
@@ -99,7 +102,7 @@ func (k *Kubernetes) pod(c domain.Claim) map[string]any {
 			"stdin":     true,
 			"stdinOnce": true,
 			"env":       []any{map[string]any{"name": "TMPDIR", "value": "/work"}},
-			"resources": map[string]any{"requests": resources, "limits": resources},
+			"resources": map[string]any{"requests": requests, "limits": limits},
 			"securityContext": map[string]any{
 				"allowPrivilegeEscalation": false, "readOnlyRootFilesystem": true, "privileged": false,
 				"capabilities": map[string]any{"drop": []any{"ALL"}},

@@ -43,7 +43,7 @@ func TestPodIsIsolatedAndBounded(t *testing.T) {
 		`"runtimeClassName":"gvisor"`, `"automountServiceAccountToken":false`, `"enableServiceLinks":false`,
 		`"restartPolicy":"Never"`, `"activeDeadlineSeconds":150`, `"runAsNonRoot":true`, `"runAsUser":10001`,
 		`"type":"RuntimeDefault"`, `"allowPrivilegeEscalation":false`, `"readOnlyRootFilesystem":true`,
-		`"drop":["ALL"]`, `"memory":"512Mi"`, `"cpu":"1"`, `"medium":"Memory"`, `"sizeLimit":"64Mi"`,
+		`"drop":["ALL"]`, `"memory":"512Mi"`, `"limits":{"cpu":"1"`, `"requests":{"cpu":"100m"`, `"medium":"Memory"`, `"sizeLimit":"64Mi"`,
 		`"stdin":true`, `"stdinOnce":true`, `"app":"lab-run"`,
 	} {
 		if !strings.Contains(all, required) {
