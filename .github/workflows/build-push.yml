@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - main
-  # PRs only build the images (both platforms), nothing is pushed.
+  # PRs only build the images, nothing is pushed.
   pull_request:
   workflow_dispatch:
 
@@ -48,8 +48,8 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-  # One image per deployable component, for amd64 (laptops, CI) and arm64 (ARM
-  # servers), tagged with the commit SHA. QSlate-Infra deploys these exact tags.
+  # One image per deployable component, tagged with the commit SHA.
+  # QSlate-Infra deploys these exact tags. amd64 only: the server (Epitech VM) is amd64.
   build-services:
     name: Build ${{ matrix.name }}
     runs-on: ubuntu-latest
@@ -74,6 +74,21 @@ jobs:
             context: services/strategy/analyzer
           - name: marketplace
             context: services/marketplace
+          - name: lab
+            context: services/lab
+            target: api
+          - name: lab-worker
+            context: services/lab
+            target: worker
+          - name: market-data
+            context: services/market-data
+            target: api
+          - name: market-data-worker
+            context: services/market-data
+            target: worker
+          - name: market-data-parser
+            context: services/market-data/parser
+            target: runtime
 
     steps:
       - uses: actions/checkout@v4
@@ -86,9 +101,6 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Set up QEMU (arm64 emulation)
-        uses: docker/setup-qemu-action@v3
-
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
@@ -96,7 +108,8 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: ./${{ matrix.context }}
-          platforms: linux/amd64,linux/arm64
+          target: ${{ matrix.target }}
+          platforms: linux/amd64
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ env.REGISTRY }}/${{ env.ORG }}/${{ matrix.name }}:${{ github.sha }}
           labels: |
