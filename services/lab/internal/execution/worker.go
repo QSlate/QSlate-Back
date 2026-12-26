@@ -14,7 +14,7 @@ import (
 
 type Worker struct {
 	Repo   *repository.Postgres
-	Runner *Docker
+	Runner Runner
 	Config service.Config
 	Logger *slog.Logger
 }

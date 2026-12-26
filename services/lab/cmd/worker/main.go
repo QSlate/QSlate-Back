@@ -39,7 +39,13 @@ func run(logger *slog.Logger) error {
 	if e = migrations.Apply(startup, db); e != nil {
 		return e
 	}
-	worker := execution.Worker{Repo: repository.New(db), Runner: &execution.Docker{Config: cfg}, Config: cfg, Logger: logger}
+	var runner execution.Runner = &execution.Docker{Config: cfg}
+	backend := "docker"
+	if cfg.Execution.Backend == "kubernetes" {
+		runner, backend = &execution.Kubernetes{Config: cfg}, "kubernetes"
+	}
+	logger.Info("execution backend", "backend", backend)
+	worker := execution.Worker{Repo: repository.New(db), Runner: runner, Config: cfg, Logger: logger}
 	return worker.Run(ctx)
 }
 func main() {
