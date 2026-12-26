@@ -49,8 +49,13 @@ def execute(payload, emit, directory):
                      "commission_rate": run.get("commission_rate", 0),
                      "slippage_bps": run.get("slippage_bps", 0)},
     })
-    def progress(done, total):
-        emit({"type": "progress", "progress": min(99, done * 100 // total)})
+    def progress(done, total, point=None):
+        event = {"type": "progress", "progress": min(99, done * 100 // total)}
+        # Latest equity snapshot, so the client can draw the curve while the run is live.
+        equity = finite_json(point.get("equity")) if point else None
+        if isinstance(equity, (int, float)) and not isinstance(equity, bool):
+            event["equity"] = {"time": str(point.get("timestamp", ""))[:64], "equity": equity}
+        emit(event)
 
     summary, result, logs = run_job(config, on_progress=progress,
                                     max_log_bytes=payload["max_log_bytes"])

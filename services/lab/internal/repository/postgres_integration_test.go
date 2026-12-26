@@ -196,8 +196,22 @@ func TestDurableQueueOwnerIdempotencyFencingRecoveryAndArtifacts(t *testing.T) {
 	if _, e = r.Claim(ctx, "hash", 2, "sha256:test"); !errors.Is(e, domain.ErrNotFound) {
 		t.Fatal("double claim")
 	}
-	if e = r.Progress(ctx, claim, 42); e != nil {
+	if e = r.Progress(ctx, claim, 42, json.RawMessage(`{"time":"2024-01-01T00:00:00+00:00","equity":"10012.5"}`)); e != nil {
 		t.Fatal(e)
+	}
+	if events, e := r.Events(ctx, 41, job.ID, 0); e != nil || len(events) == 0 || events[len(events)-1].Type != "progress" {
+		t.Fatal("progress event missing", events, e)
+	} else {
+		var live struct {
+			Progress int `json:"progress"`
+			Equity   struct {
+				Time   string `json:"time"`
+				Equity string `json:"equity"`
+			} `json:"equity"`
+		}
+		if e = json.Unmarshal(events[len(events)-1].Data, &live); e != nil || live.Progress != 42 || live.Equity.Equity != "10012.5" || live.Equity.Time == "" {
+			t.Fatal("live equity point not persisted", string(events[len(events)-1].Data), e)
+		}
 	}
 	if _, e = r.Cancel(ctx, 41, job.ID); e != nil {
 		t.Fatal(e)

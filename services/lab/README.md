@@ -135,6 +135,10 @@ Tokens in query strings are rejected. Nothing is sent before session and ownersh
 validation. Frames are `{event_id,type,data,created_at}` with `status`, `progress`,
 `logs` or `telemetry`; reconnect with the last integer event ID to resume. Progress
 is live; the engine buffers captured logs and strategy telemetry until completion.
+Each `progress` event also carries the equity at that bar, so clients can draw the
+curve live: `{"progress":42,"equity":{"time":"2024-03-19T10:00:00+00:00","equity":"10012.5"}}`
+(same `time`/`equity` shape as `GET .../equity-curve`, about 100 points per run;
+`equity` is absent when the simulator sent none).
 Sessions/JWT expiry are rechecked every second. Ping/pong uses WebSocket protocol
 control frames, not application commands. Unexpected commands/auth failures close
 1008; unavailable state closes 1013; drained terminal runs close 1000. Bounds:

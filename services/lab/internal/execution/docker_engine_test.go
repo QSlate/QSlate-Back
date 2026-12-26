@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"qslate/services/lab/internal/domain"
@@ -55,14 +56,21 @@ func TestRealPythonEngineThroughGoDockerTransport(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	progress := 0
-	result, e := runner.Run(ctx, claim, func(v int) error {
+	var live json.RawMessage
+	result, e := runner.Run(ctx, claim, func(v int, equity json.RawMessage) error {
 		if v > progress {
 			progress = v
+		}
+		if equity != nil {
+			live = equity
 		}
 		return nil
 	})
 	if e != nil || result.Status != "completed" || len(result.Trades) == 0 || len(result.Equity) != 25 || len(result.Telemetry) != 25 || progress == 0 {
 		t.Fatalf("real engine: %+v %v, progress %d", result, e, progress)
+	}
+	if !strings.Contains(string(live), `"equity":"`) || !strings.Contains(string(live), `"time":"`) {
+		t.Fatalf("live equity point missing from progress events: %s", live)
 	}
 	blocked := domain.Claim{ID: domain.ID(), Token: domain.ID(), Frozen: claim.Frozen}
 	blocked.Frozen.Source = "while True: pass"
@@ -71,7 +79,7 @@ func TestRealPythonEngineThroughGoDockerTransport(t *testing.T) {
 	defer cleanup(blocked)
 	deadline, stop := context.WithTimeout(context.Background(), 2*time.Second)
 	defer stop()
-	if _, e = runner.Run(deadline, blocked, func(int) error { return nil }); e == nil {
+	if _, e = runner.Run(deadline, blocked, func(int, json.RawMessage) error { return nil }); e == nil {
 		t.Fatal("infinite strategy ignored deadline")
 	}
 }

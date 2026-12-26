@@ -123,7 +123,7 @@ class BacktestEngine:
             processed = i - self.window + 1
             total = n_rows - self.window
             if on_progress and (processed % max(1, total // 100) == 0 or processed == total):
-                on_progress(processed, total)
+                on_progress(processed, total, portfolio.equity_history[-1])
 
         # End of simulation: Force close remaining open positions
         final_timestamp = self.data.index[-1]
